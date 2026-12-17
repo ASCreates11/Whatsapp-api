@@ -16,37 +16,46 @@ const API_KEY = process.env.API_KEY || '';
 let sock = null;
 let latestQr = null;
 let isConnected = false;
+let lastError = null;
 
 async function startWhatsApp() {
-  const { state, saveCreds } = await useMultiFileAuthState('./auth_info');
-  sock = makeWASocket({
-    auth: state,
-    logger: pino({ level: 'silent' }),
-    printQRInTerminal: true,
-  });
+  try {
+    const { state, saveCreds } = await useMultiFileAuthState('./auth_info');
+    sock = makeWASocket({
+      auth: state,
+      logger: pino({ level: 'silent' }),
+      printQRInTerminal: true,
+    });
 
-  sock.ev.on('creds.update', saveCreds);
+    sock.ev.on('creds.update', saveCreds);
 
-  sock.ev.on('connection.update', async (update) => {
-    const { connection, lastDisconnect, qr } = update;
-    if (qr) {
-      latestQr = await QRCode.toDataURL(qr);
-      isConnected = false;
-    }
-    if (connection === 'open') {
-      isConnected = true;
-      latestQr = null;
-      console.log('WhatsApp connected!');
-    }
-    if (connection === 'close') {
-      isConnected = false;
-      const shouldReconnect =
-        lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
-      if (shouldReconnect) {
-        setTimeout(startWhatsApp, 3000);
+    sock.ev.on('connection.update', async (update) => {
+      const { connection, lastDisconnect, qr } = update;
+      if (qr) {
+        latestQr = await QRCode.toDataURL(qr);
+        isConnected = false;
+        lastError = null;
       }
-    }
-  });
+      if (connection === 'open') {
+        isConnected = true;
+        latestQr = null;
+        lastError = null;
+        console.log('WhatsApp connected!');
+      }
+      if (connection === 'close') {
+        isConnected = false;
+        const statusCode = lastDisconnect?.error?.output?.statusCode;
+        lastError = lastDisconnect?.error?.message || `Closed (${statusCode || 'unknown'})`;
+        const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+        if (shouldReconnect) {
+          setTimeout(startWhatsApp, 3000);
+        }
+      }
+    });
+  } catch (err) {
+    lastError = err.message;
+    setTimeout(startWhatsApp, 5000);
+  }
 }
 
 app.get('/', (req, res) => {
@@ -58,7 +67,9 @@ app.get('/', (req, res) => {
       `<h2>Scan QR Code with WhatsApp</h2><img src="${latestQr}" style="width:280px;height:280px"/><p>Refresh after scanning.</p>`
     );
   }
-  return res.send('<h2>Starting WhatsApp... Refresh in 5 seconds.</h2>');
+  return res.send(
+    `<meta http-equiv="refresh" content="4"><h2>Starting WhatsApp... Auto-refreshing in 4 seconds.</h2>${lastError ? `<p style="color:red">Status: ${lastError}</p>` : ''}`
+  );
 });
 
 app.get('/status', (req, res) => {
