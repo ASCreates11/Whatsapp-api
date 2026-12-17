@@ -93,11 +93,13 @@ app.post('/send', async (req, res) => {
   if (!rawPhone || !message) {
     return res.status(400).json({ error: 'phone and message are required' });
   }
-  const jid = `${rawPhone}@s.whatsapp.net`;
   try {
+    const [check] = await sock.onWhatsApp(rawPhone);
+    const jid = check?.jid || `${rawPhone}@s.whatsapp.net`;
     await sock.sendMessage(jid, { text: message });
     res.json({ ok: true, to: rawPhone });
   } catch (err) {
+    console.error('Send error:', err);
     res.status(500).json({ error: err.message });
   }
 });
