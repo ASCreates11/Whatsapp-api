@@ -28,6 +28,8 @@ async function startWhatsApp() {
       auth: state,
       logger: pino({ level: 'silent' }),
       printQRInTerminal: true,
+      browser: ['Ubuntu', 'Chrome', '20.0.04'],
+      syncFullHistory: false,
     });
 
     sock.ev.on('creds.update', saveCreds);
